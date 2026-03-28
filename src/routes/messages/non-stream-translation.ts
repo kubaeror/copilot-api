@@ -47,11 +47,16 @@ export function translateToOpenAI(
 }
 
 function translateModelName(model: string): string {
+  // PR #180: Fix model name translation (@wonderyl)
   // Subagent requests use a specific model number which Copilot doesn't support
-  if (model.startsWith("claude-sonnet-4-")) {
-    return model.replace(/^claude-sonnet-4-.*/, "claude-sonnet-4")
-  } else if (model.startsWith("claude-opus-")) {
-    return model.replace(/^claude-opus-4-.*/, "claude-opus-4")
+  // Match patterns like claude-sonnet-4-5-20250929 or claude-sonnet-4-20250929
+  if (model.startsWith("claude-sonnet-4")) {
+    return model.replace(
+      /^claude-sonnet-4(?:-\d+)?(?:-\d{8})?$/,
+      "claude-sonnet-4",
+    )
+  } else if (model.startsWith("claude-opus-4")) {
+    return model.replace(/^claude-opus-4(?:-\d+)?(?:-\d{8})?$/, "claude-opus-4")
   }
   return model
 }
@@ -71,6 +76,21 @@ function translateAnthropicMessagesToOpenAI(
   return [...systemMessages, ...otherMessages]
 }
 
+// PR #175: Filter Anthropic reserved keywords (@qihonggang)
+// Filter out Anthropic-specific billing headers from system prompts
+const ANTHROPIC_RESERVED_KEYWORDS = [
+  "x-anthropic-billing-header",
+  "x-anthropic-billing",
+]
+
+function filterAnthropicKeywords(text: string): string {
+  let filtered = text
+  for (const keyword of ANTHROPIC_RESERVED_KEYWORDS) {
+    filtered = filtered.replaceAll(new RegExp(keyword, "gi"), "")
+  }
+  return filtered
+}
+
 function handleSystemPrompt(
   system: string | Array<AnthropicTextBlock> | undefined,
 ): Array<Message> {
@@ -79,10 +99,10 @@ function handleSystemPrompt(
   }
 
   if (typeof system === "string") {
-    return [{ role: "system", content: system }]
+    return [{ role: "system", content: filterAnthropicKeywords(system) }]
   } else {
     const systemText = system.map((block) => block.text).join("\n\n")
-    return [{ role: "system", content: systemText }]
+    return [{ role: "system", content: filterAnthropicKeywords(systemText) }]
   }
 }
 
@@ -228,6 +248,17 @@ function mapContent(
   return contentParts
 }
 
+// PR #192: Fix tool 400 error (@h4ai)
+// Ensure object schemas always have a properties field to avoid Copilot API errors
+function normalizeToolSchema(
+  schema: Record<string, unknown>,
+): Record<string, unknown> {
+  if (schema.type === "object" && !schema.properties) {
+    return { ...schema, properties: {} }
+  }
+  return schema
+}
+
 function translateAnthropicToolsToOpenAI(
   anthropicTools: Array<AnthropicTool> | undefined,
 ): Array<Tool> | undefined {
@@ -239,7 +270,7 @@ function translateAnthropicToolsToOpenAI(
     function: {
       name: tool.name,
       description: tool.description,
-      parameters: tool.input_schema,
+      parameters: normalizeToolSchema(tool.input_schema),
     },
   }))
 }

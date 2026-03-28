@@ -51,7 +51,8 @@ export async function handleCompletion(c: Context) {
 
   if (isNonStreaming(response)) {
     consola.debug("Non-streaming response:", JSON.stringify(response))
-    return c.json(response)
+    // Add object type for pydantic_ai compatibility (PR #185 by @Vincenthays)
+    return c.json({ ...response, object: "chat.completion" })
   }
 
   consola.debug("Streaming response")

@@ -15,6 +15,15 @@ const readGithubToken = () => fs.readFile(PATHS.GITHUB_TOKEN_PATH, "utf8")
 const writeGithubToken = (token: string) =>
   fs.writeFile(PATHS.GITHUB_TOKEN_PATH, token)
 
+const clearGithubToken = async () => {
+  state.githubToken = undefined
+  try {
+    await fs.unlink(PATHS.GITHUB_TOKEN_PATH)
+  } catch {
+    // Ignore if file doesn't exist
+  }
+}
+
 export const setupCopilotToken = async () => {
   const { token, refresh_in } = await getCopilotToken()
   state.copilotToken = token
@@ -51,33 +60,49 @@ export async function setupGitHubToken(
 ): Promise<void> {
   try {
     const githubToken = await readGithubToken()
+    let needsReAuth = false
 
     if (githubToken && !options?.force) {
       state.githubToken = githubToken
       if (state.showToken) {
         consola.info("GitHub token:", githubToken)
       }
+
+      // PR #202: Auto re-authenticate on 401 (@xuangong)
+      // If the stored token is invalid, clear it and fall through to re-auth
+      try {
+        await logUser()
+        return // Token is valid, we're done
+      } catch (error) {
+        if (error instanceof HTTPError && error.response.status === 401) {
+          consola.warn("Stored GitHub token is invalid, re-authenticating...")
+          await clearGithubToken()
+          needsReAuth = true
+        } else {
+          throw error
+        }
+      }
+    }
+
+    if (!githubToken || options?.force || needsReAuth) {
+      consola.info("Not logged in, getting new access token")
+      const response = await getDeviceCode()
+      consola.debug("Device code response:", response)
+
+      consola.info(
+        `Please enter the code "${response.user_code}" in ${response.verification_uri}`,
+      )
+
+      const newToken = await pollAccessToken(response)
+      await writeGithubToken(newToken)
+      // eslint-disable-next-line require-atomic-updates -- function is not called concurrently
+      state.githubToken = newToken
+
+      if (state.showToken) {
+        consola.info("GitHub token:", newToken)
+      }
       await logUser()
-
-      return
     }
-
-    consola.info("Not logged in, getting new access token")
-    const response = await getDeviceCode()
-    consola.debug("Device code response:", response)
-
-    consola.info(
-      `Please enter the code "${response.user_code}" in ${response.verification_uri}`,
-    )
-
-    const token = await pollAccessToken(response)
-    await writeGithubToken(token)
-    state.githubToken = token
-
-    if (state.showToken) {
-      consola.info("GitHub token:", token)
-    }
-    await logUser()
   } catch (error) {
     if (error instanceof HTTPError) {
       consola.error("Failed to get GitHub token:", await error.response.json())
