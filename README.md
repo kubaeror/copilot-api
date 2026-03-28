@@ -151,18 +151,21 @@ Copilot API now uses a subcommand structure with these main commands:
 
 The following command line options are available for the `start` command:
 
-| Option         | Description                                                                   | Default    | Alias |
-| -------------- | ----------------------------------------------------------------------------- | ---------- | ----- |
-| --port         | Port to listen on                                                             | 4141       | -p    |
-| --verbose      | Enable verbose logging                                                        | false      | -v    |
-| --account-type | Account type to use (individual, business, enterprise)                        | individual | -a    |
-| --manual       | Enable manual request approval                                                | false      | none  |
-| --rate-limit   | Rate limit in seconds between requests                                        | none       | -r    |
-| --wait         | Wait instead of error when rate limit is hit                                  | false      | -w    |
-| --github-token | Provide GitHub token directly (must be generated using the `auth` subcommand) | none       | -g    |
-| --claude-code  | Generate a command to launch Claude Code with Copilot API config              | false      | -c    |
-| --show-token   | Show GitHub and Copilot tokens on fetch and refresh                           | false      | none  |
-| --proxy-env    | Initialize proxy from environment variables                                   | false      | none  |
+| Option           | Description                                                                   | Default    | Alias |
+| ---------------- | ----------------------------------------------------------------------------- | ---------- | ----- |
+| --port           | Port to listen on                                                             | 4141       | -p    |
+| --host           | Host/interface to bind to                                                     | 0.0.0.0    | -H    |
+| --verbose        | Enable verbose logging                                                        | false      | -v    |
+| --account-type   | Account type to use (individual, business, enterprise)                        | individual | -a    |
+| --manual         | Enable manual request approval                                                | false      | none  |
+| --rate-limit     | Rate limit in seconds between requests                                        | none       | -r    |
+| --wait           | Wait instead of error when rate limit is hit                                  | false      | -w    |
+| --github-token   | Provide GitHub token directly (must be generated using the `auth` subcommand) | none       | -g    |
+| --claude-code    | Generate a command to launch Claude Code with Copilot API config              | false      | -c    |
+| --show-token     | Show GitHub and Copilot tokens on fetch and refresh                           | false      | none  |
+| --proxy-env      | Initialize proxy from environment variables                                   | false      | none  |
+| --api-key        | API key(s) for securing the proxy (can be specified multiple times)           | none       | -k    |
+| --enterprise-url | GitHub Enterprise Server/Cloud URL                                            | none       | -e    |
 
 ### Auth Command Options
 
@@ -200,14 +203,23 @@ These endpoints are designed to be compatible with the Anthropic Messages API.
 | `POST /v1/messages`              | `POST` | Creates a model response for a given conversation.           |
 | `POST /v1/messages/count_tokens` | `POST` | Calculates the number of tokens for a given set of messages. |
 
+### Codex CLI Endpoints
+
+OpenAI Codex CLI compatibility endpoints.
+
+| Endpoint            | Method | Description                                           |
+| ------------------- | ------ | ----------------------------------------------------- |
+| `POST /v1/responses` | `POST` | Creates a response for Codex CLI compatibility.       |
+
 ### Usage Monitoring Endpoints
 
 New endpoints for monitoring your Copilot usage and quotas.
 
-| Endpoint     | Method | Description                                                  |
-| ------------ | ------ | ------------------------------------------------------------ |
-| `GET /usage` | `GET`  | Get detailed Copilot usage statistics and quota information. |
-| `GET /token` | `GET`  | Get the current Copilot token being used by the API.         |
+| Endpoint       | Method | Description                                                  |
+| -------------- | ------ | ------------------------------------------------------------ |
+| `GET /usage`   | `GET`  | Get detailed Copilot usage statistics and quota information. |
+| `GET /token`   | `GET`  | Get the current Copilot token being used by the API.         |
+| `GET /metrics` | `GET`  | Prometheus metrics for Grafana monitoring.                   |
 
 ## Example Usage
 
@@ -349,3 +361,23 @@ bun run start
   - `--rate-limit <seconds>`: Enforces a minimum time interval between requests. For example, `copilot-api start --rate-limit 30` will ensure there's at least a 30-second gap between requests.
   - `--wait`: Use this with `--rate-limit`. It makes the server wait for the cooldown period to end instead of rejecting the request with an error. This is useful for clients that don't automatically retry on rate limit errors.
 - If you have a GitHub business or enterprise plan account with Copilot, use the `--account-type` flag (e.g., `--account-type business`). See the [official documentation](https://docs.github.com/en/enterprise-cloud@latest/copilot/managing-copilot/managing-github-copilot-in-your-organization/managing-access-to-github-copilot-in-your-organization/managing-github-copilot-access-to-your-organizations-network#configuring-copilot-subscription-based-network-routing-for-your-enterprise-or-organization) for more details.
+
+## Contributors
+
+This fork incorporates features from multiple community contributors. Thanks to everyone who contributed to the upstream repository:
+
+| Contributor | Contribution |
+|-------------|--------------|
+| [@xuangong](https://github.com/xuangong) | Auto re-authenticate on 401 (PR #202) |
+| [@Vincenthays](https://github.com/Vincenthays) | Response object type fix (PR #185) |
+| [@h4ai](https://github.com/h4ai) | Tool 400 error fix (PR #192) |
+| [@wonderyl](https://github.com/wonderyl) | Model name translation (PR #180) |
+| [@qihonggang](https://github.com/qihonggang) | Anthropic keyword filtering (PR #175) |
+| [@berilevi](https://github.com/berilevi) | --host option (PR #157) |
+| [@ZiuChen](https://github.com/ZiuChen) | Multiple API keys (PR #144) |
+| [@Zevan770](https://github.com/Zevan770) | Event logging endpoint (PR #165) |
+| [@albanx](https://github.com/albanx) | Codex CLI support (PR #195) |
+| [@caozhiyuan](https://github.com/caozhiyuan) | Claude thinking/reasoning (PR #167) |
+| [@jkorsvik](https://github.com/jkorsvik) | GitHub Enterprise support (PR #128) |
+| [@luisbrandao](https://github.com/luisbrandao) | Prometheus metrics (PR #132) |
+
