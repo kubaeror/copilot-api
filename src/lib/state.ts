@@ -15,6 +15,9 @@ export interface State {
   // Rate limiting configuration
   rateLimitSeconds?: number
   lastRequestTimestamp?: number
+
+  // PR #144: API key authentication (@ZiuChen)
+  apiKeys?: Array<string>
 }
 
 export const state: State = {

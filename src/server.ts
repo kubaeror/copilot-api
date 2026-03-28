@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { cors } from "hono/cors"
 import { logger } from "hono/logger"
 
+import { apiKeyAuth } from "./lib/api-key-auth"
 import { completionRoutes } from "./routes/chat-completions/route"
 import { embeddingRoutes } from "./routes/embeddings/route"
 import { messageRoutes } from "./routes/messages/route"
@@ -14,7 +15,14 @@ export const server = new Hono()
 server.use(logger())
 server.use(cors())
 
+// Root endpoint is public (no API key required)
 server.get("/", (c) => c.text("Server running"))
+
+// PR #144: Apply API key auth to all API routes (@ZiuChen)
+server.use("/chat/*", apiKeyAuth)
+server.use("/models/*", apiKeyAuth)
+server.use("/embeddings/*", apiKeyAuth)
+server.use("/v1/*", apiKeyAuth)
 
 server.route("/chat/completions", completionRoutes)
 server.route("/models", modelRoutes)

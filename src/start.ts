@@ -16,6 +16,7 @@ import { server } from "./server"
 
 interface RunServerOptions {
   port: number
+  host?: string
   verbose: boolean
   accountType: string
   manual: boolean
@@ -25,11 +26,20 @@ interface RunServerOptions {
   claudeCode: boolean
   showToken: boolean
   proxyEnv: boolean
+  apiKeys?: Array<string>
 }
 
 export async function runServer(options: RunServerOptions): Promise<void> {
   if (options.proxyEnv) {
     initProxyFromEnv()
+  }
+
+  // PR #144: Configure API keys (@ZiuChen)
+  if (options.apiKeys && options.apiKeys.length > 0) {
+    state.apiKeys = options.apiKeys
+    consola.info(
+      `API key authentication enabled with ${options.apiKeys.length} key(s)`,
+    )
   }
 
   if (options.verbose) {
@@ -64,7 +74,9 @@ export async function runServer(options: RunServerOptions): Promise<void> {
     `Available models: \n${state.models?.data.map((model) => `- ${model.id}`).join("\n")}`,
   )
 
-  const serverUrl = `http://localhost:${options.port}`
+  // PR #157: Build server URL with host option (@berilevi)
+  const host = options.host ?? "localhost"
+  const serverUrl = `http://${host}:${options.port}`
 
   if (options.claudeCode) {
     invariant(state.models, "Models should be loaded by now")
@@ -117,6 +129,7 @@ export async function runServer(options: RunServerOptions): Promise<void> {
   serve({
     fetch: server.fetch as ServerHandler,
     port: options.port,
+    hostname: options.host,
   })
 }
 
@@ -131,6 +144,13 @@ export const start = defineCommand({
       type: "string",
       default: "4141",
       description: "Port to listen on",
+    },
+    // PR #157: Add --host option (@berilevi)
+    host: {
+      alias: "H",
+      type: "string",
+      description:
+        "Host/interface to bind to (e.g., 127.0.0.1 for localhost only)",
     },
     verbose: {
       alias: "v",
@@ -184,6 +204,13 @@ export const start = defineCommand({
       default: false,
       description: "Initialize proxy from environment variables",
     },
+    // PR #144: Support specifying multiple API keys (@ZiuChen)
+    "api-key": {
+      alias: "k",
+      type: "string",
+      description:
+        "API key(s) for authentication. Can be specified multiple times for multiple keys",
+    },
   },
   run({ args }) {
     const rateLimitRaw = args["rate-limit"]
@@ -191,8 +218,16 @@ export const start = defineCommand({
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       rateLimitRaw === undefined ? undefined : Number.parseInt(rateLimitRaw, 10)
 
+    // Parse API keys (can be a single string or array)
+    const apiKeyArg = args["api-key"]
+    let apiKeys: Array<string> | undefined
+    if (apiKeyArg) {
+      apiKeys = Array.isArray(apiKeyArg) ? apiKeyArg : [apiKeyArg]
+    }
+
     return runServer({
       port: Number.parseInt(args.port, 10),
+      host: args.host,
       verbose: args.verbose,
       accountType: args["account-type"],
       manual: args.manual,
@@ -202,6 +237,7 @@ export const start = defineCommand({
       claudeCode: args["claude-code"],
       showToken: args["show-token"],
       proxyEnv: args["proxy-env"],
+      apiKeys,
     })
   },
 })
