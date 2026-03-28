@@ -5,8 +5,10 @@ import { logger } from "hono/logger"
 import { apiKeyAuth } from "./lib/api-key-auth"
 import { completionRoutes } from "./routes/chat-completions/route"
 import { embeddingRoutes } from "./routes/embeddings/route"
+import { eventLoggingRoute } from "./routes/event-logging/route"
 import { messageRoutes } from "./routes/messages/route"
 import { modelRoutes } from "./routes/models/route"
+import { responsesRoute } from "./routes/responses/route"
 import { tokenRoute } from "./routes/token/route"
 import { usageRoute } from "./routes/usage/route"
 
@@ -23,6 +25,7 @@ server.use("/chat/*", apiKeyAuth)
 server.use("/models/*", apiKeyAuth)
 server.use("/embeddings/*", apiKeyAuth)
 server.use("/v1/*", apiKeyAuth)
+server.use("/api/*", apiKeyAuth)
 
 server.route("/chat/completions", completionRoutes)
 server.route("/models", modelRoutes)
@@ -37,3 +40,9 @@ server.route("/v1/embeddings", embeddingRoutes)
 
 // Anthropic compatible endpoints
 server.route("/v1/messages", messageRoutes)
+
+// PR #165: Anthropic event logging endpoint (@Zevan770)
+server.route("/api/event_logging", eventLoggingRoute)
+
+// PR #195: Codex CLI responses endpoint (@albanx)
+server.route("/v1/responses", responsesRoute)
