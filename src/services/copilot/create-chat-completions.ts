@@ -109,10 +109,13 @@ export interface ChatCompletionResponse {
   }
 }
 
-interface ResponseMessage {
+// PR #167: Add reasoning fields for Claude thinking support (@caozhiyuan)
+export interface ResponseMessage {
   role: "assistant"
   content: string | null
   tool_calls?: Array<ToolCall>
+  reasoning_text?: string | null
+  reasoning_opaque?: string | null
 }
 
 interface ChoiceNonStreaming {

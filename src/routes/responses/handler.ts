@@ -10,6 +10,7 @@ import type { Context } from "hono"
 import consola from "consola"
 import { streamSSE, type SSEMessage } from "hono/streaming"
 
+import { metrics } from "~/lib/metrics"
 import { checkRateLimit } from "~/lib/rate-limit"
 import { state } from "~/lib/state"
 import {
@@ -19,6 +20,7 @@ import {
 } from "~/services/copilot/create-response"
 
 export async function handleResponse(c: Context) {
+  const startTime = Date.now()
   await checkRateLimit(state)
 
   const payload = await c.req.json<ResponsesPayload>()
@@ -28,6 +30,8 @@ export async function handleResponse(c: Context) {
 
   if (isNonStreaming(response)) {
     consola.debug("Non-streaming response:", JSON.stringify(response))
+    const latency = Date.now() - startTime
+    metrics.recordRequest("/v1/responses", "POST", 200, payload.model, latency)
     return c.json(response)
   }
 
@@ -37,6 +41,8 @@ export async function handleResponse(c: Context) {
       consola.debug("Streaming chunk:", JSON.stringify(chunk))
       await stream.writeSSE(chunk as SSEMessage)
     }
+    const latency = Date.now() - startTime
+    metrics.recordRequest("/v1/responses", "POST", 200, payload.model, latency)
   })
 }
 

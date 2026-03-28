@@ -7,6 +7,7 @@ import { completionRoutes } from "./routes/chat-completions/route"
 import { embeddingRoutes } from "./routes/embeddings/route"
 import { eventLoggingRoute } from "./routes/event-logging/route"
 import { messageRoutes } from "./routes/messages/route"
+import { metricsRoute } from "./routes/metrics/route"
 import { modelRoutes } from "./routes/models/route"
 import { responsesRoute } from "./routes/responses/route"
 import { tokenRoute } from "./routes/token/route"
@@ -19,6 +20,9 @@ server.use(cors())
 
 // Root endpoint is public (no API key required)
 server.get("/", (c) => c.text("Server running"))
+
+// PR #132: Prometheus metrics endpoint (public, no auth) (@luisbrandao)
+server.route("/metrics", metricsRoute)
 
 // PR #144: Apply API key auth to all API routes (@ZiuChen)
 server.use("/chat/*", apiKeyAuth)

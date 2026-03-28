@@ -4,6 +4,7 @@ import consola from "consola"
 import { streamSSE } from "hono/streaming"
 
 import { awaitApproval } from "~/lib/approval"
+import { metrics } from "~/lib/metrics"
 import { checkRateLimit } from "~/lib/rate-limit"
 import { state } from "~/lib/state"
 import {
@@ -23,6 +24,7 @@ import {
 import { translateChunkToAnthropicEvents } from "./stream-translation"
 
 export async function handleCompletion(c: Context) {
+  const startTime = Date.now()
   await checkRateLimit(state)
 
   const anthropicPayload = await c.req.json<AnthropicMessagesPayload>()
@@ -49,6 +51,14 @@ export async function handleCompletion(c: Context) {
     consola.debug(
       "Translated Anthropic response:",
       JSON.stringify(anthropicResponse),
+    )
+    const latency = Date.now() - startTime
+    metrics.recordRequest(
+      "/v1/messages",
+      "POST",
+      200,
+      anthropicPayload.model,
+      latency,
     )
     return c.json(anthropicResponse)
   }
@@ -83,6 +93,14 @@ export async function handleCompletion(c: Context) {
         })
       }
     }
+    const latency = Date.now() - startTime
+    metrics.recordRequest(
+      "/v1/messages",
+      "POST",
+      200,
+      anthropicPayload.model,
+      latency,
+    )
   })
 }
 

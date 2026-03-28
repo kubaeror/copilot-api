@@ -1,7 +1,7 @@
 import consola from "consola"
 
 import {
-  GITHUB_BASE_URL,
+  getGitHubBaseUrl,
   GITHUB_CLIENT_ID,
   standardHeaders,
 } from "~/lib/api-config"
@@ -19,7 +19,7 @@ export async function pollAccessToken(
 
   while (true) {
     const response = await fetch(
-      `${GITHUB_BASE_URL}/login/oauth/access_token`,
+      `${getGitHubBaseUrl()}/login/oauth/access_token`,
       {
         method: "POST",
         headers: standardHeaders(),

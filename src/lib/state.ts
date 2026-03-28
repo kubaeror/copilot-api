@@ -18,6 +18,9 @@ export interface State {
 
   // PR #144: API key authentication (@ZiuChen)
   apiKeys?: Array<string>
+
+  // PR #128: GitHub Enterprise support (@jkorsvik)
+  enterpriseUrl?: string
 }
 
 export const state: State = {

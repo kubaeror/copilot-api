@@ -3,6 +3,7 @@ import {
   type ChatCompletionsPayload,
   type ContentPart,
   type Message,
+  type ResponseMessage,
   type TextPart,
   type Tool,
   type ToolCall,
@@ -313,17 +314,21 @@ export function translateToAnthropic(
   response: ChatCompletionResponse,
 ): AnthropicResponse {
   // Merge content from all choices
+  const allThinkingBlocks: Array<AnthropicThinkingBlock> = []
   const allTextBlocks: Array<AnthropicTextBlock> = []
   const allToolUseBlocks: Array<AnthropicToolUseBlock> = []
   let stopReason: "stop" | "length" | "tool_calls" | "content_filter" | null =
     null // default
   stopReason = response.choices[0]?.finish_reason ?? stopReason
 
-  // Process all choices to extract text and tool use blocks
+  // Process all choices to extract text, thinking, and tool use blocks
   for (const choice of response.choices) {
+    // PR #167: Extract thinking blocks from reasoning fields (@caozhiyuan)
+    const thinkingBlocks = getAnthropicThinkingBlocks(choice.message)
     const textBlocks = getAnthropicTextBlocks(choice.message.content)
     const toolUseBlocks = getAnthropicToolUseBlocks(choice.message.tool_calls)
 
+    allThinkingBlocks.push(...thinkingBlocks)
     allTextBlocks.push(...textBlocks)
     allToolUseBlocks.push(...toolUseBlocks)
 
@@ -333,14 +338,13 @@ export function translateToAnthropic(
     }
   }
 
-  // Note: GitHub Copilot doesn't generate thinking blocks, so we don't include them in responses
-
+  // Order: thinking blocks first, then text blocks, then tool use blocks
   return {
     id: response.id,
     type: "message",
     role: "assistant",
     model: response.model,
-    content: [...allTextBlocks, ...allToolUseBlocks],
+    content: [...allThinkingBlocks, ...allTextBlocks, ...allToolUseBlocks],
     stop_reason: mapOpenAIStopReasonToAnthropic(stopReason),
     stop_sequence: null,
     usage: {
@@ -355,6 +359,23 @@ export function translateToAnthropic(
       }),
     },
   }
+}
+
+// PR #167: Extract thinking blocks from reasoning fields (@caozhiyuan)
+function getAnthropicThinkingBlocks(
+  message: ResponseMessage,
+): Array<AnthropicThinkingBlock> {
+  const blocks: Array<AnthropicThinkingBlock> = []
+
+  // reasoning_text contains the actual thinking content
+  if (message.reasoning_text) {
+    blocks.push({
+      type: "thinking",
+      thinking: message.reasoning_text,
+    })
+  }
+
+  return blocks
 }
 
 function getAnthropicTextBlocks(

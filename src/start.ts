@@ -27,6 +27,7 @@ interface RunServerOptions {
   showToken: boolean
   proxyEnv: boolean
   apiKeys?: Array<string>
+  enterpriseUrl?: string
 }
 
 export async function runServer(options: RunServerOptions): Promise<void> {
@@ -40,6 +41,12 @@ export async function runServer(options: RunServerOptions): Promise<void> {
     consola.info(
       `API key authentication enabled with ${options.apiKeys.length} key(s)`,
     )
+  }
+
+  // PR #128: Configure Enterprise URL (@jkorsvik)
+  if (options.enterpriseUrl) {
+    state.enterpriseUrl = options.enterpriseUrl
+    consola.info(`Using GitHub Enterprise: ${options.enterpriseUrl}`)
   }
 
   if (options.verbose) {
@@ -211,6 +218,13 @@ export const start = defineCommand({
       description:
         "API key(s) for authentication. Can be specified multiple times for multiple keys",
     },
+    // PR #128: GitHub Enterprise support (@jkorsvik)
+    "enterprise-url": {
+      alias: "e",
+      type: "string",
+      description:
+        "GitHub Enterprise Server/Cloud URL (e.g., github.mycompany.com)",
+    },
   },
   run({ args }) {
     const rateLimitRaw = args["rate-limit"]
@@ -238,6 +252,7 @@ export const start = defineCommand({
       showToken: args["show-token"],
       proxyEnv: args["proxy-env"],
       apiKeys,
+      enterpriseUrl: args["enterprise-url"],
     })
   },
 })

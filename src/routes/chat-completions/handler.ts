@@ -4,6 +4,7 @@ import consola from "consola"
 import { streamSSE, type SSEMessage } from "hono/streaming"
 
 import { awaitApproval } from "~/lib/approval"
+import { metrics } from "~/lib/metrics"
 import { checkRateLimit } from "~/lib/rate-limit"
 import { state } from "~/lib/state"
 import { getTokenCount } from "~/lib/tokenizer"
@@ -15,6 +16,7 @@ import {
 } from "~/services/copilot/create-chat-completions"
 
 export async function handleCompletion(c: Context) {
+  const startTime = Date.now()
   await checkRateLimit(state)
 
   let payload = await c.req.json<ChatCompletionsPayload>()
@@ -51,6 +53,14 @@ export async function handleCompletion(c: Context) {
 
   if (isNonStreaming(response)) {
     consola.debug("Non-streaming response:", JSON.stringify(response))
+    const latency = Date.now() - startTime
+    metrics.recordRequest(
+      "/chat/completions",
+      "POST",
+      200,
+      payload.model,
+      latency,
+    )
     // Add object type for pydantic_ai compatibility (PR #185 by @Vincenthays)
     return c.json({ ...response, object: "chat.completion" })
   }
@@ -61,6 +71,14 @@ export async function handleCompletion(c: Context) {
       consola.debug("Streaming chunk:", JSON.stringify(chunk))
       await stream.writeSSE(chunk as SSEMessage)
     }
+    const latency = Date.now() - startTime
+    metrics.recordRequest(
+      "/chat/completions",
+      "POST",
+      200,
+      payload.model,
+      latency,
+    )
   })
 }
 
