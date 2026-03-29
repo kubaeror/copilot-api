@@ -54,13 +54,14 @@ export async function handleCompletion(c: Context) {
   if (isNonStreaming(response)) {
     consola.debug("Non-streaming response:", JSON.stringify(response))
     const latency = Date.now() - startTime
-    metrics.recordRequest(
-      "/chat/completions",
-      "POST",
-      200,
-      payload.model,
-      latency,
-    )
+    metrics.recordRequest({
+      endpoint: "/chat/completions",
+      method: "POST",
+      status: 200,
+      model: payload.model,
+      latencyMs: latency,
+      timestamp: Date.now(),
+    })
     // Add object type for pydantic_ai compatibility (PR #185 by @Vincenthays)
     return c.json({ ...response, object: "chat.completion" })
   }
@@ -72,13 +73,14 @@ export async function handleCompletion(c: Context) {
       await stream.writeSSE(chunk as SSEMessage)
     }
     const latency = Date.now() - startTime
-    metrics.recordRequest(
-      "/chat/completions",
-      "POST",
-      200,
-      payload.model,
-      latency,
-    )
+    metrics.recordRequest({
+      endpoint: "/chat/completions",
+      method: "POST",
+      status: 200,
+      model: payload.model,
+      latencyMs: latency,
+      timestamp: Date.now(),
+    })
   })
 }
 

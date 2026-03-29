@@ -31,7 +31,14 @@ export async function handleResponse(c: Context) {
   if (isNonStreaming(response)) {
     consola.debug("Non-streaming response:", JSON.stringify(response))
     const latency = Date.now() - startTime
-    metrics.recordRequest("/v1/responses", "POST", 200, payload.model, latency)
+    metrics.recordRequest({
+      endpoint: "/v1/responses",
+      method: "POST",
+      status: 200,
+      model: payload.model,
+      latencyMs: latency,
+      timestamp: Date.now(),
+    })
     return c.json(response)
   }
 
@@ -42,7 +49,14 @@ export async function handleResponse(c: Context) {
       await stream.writeSSE(chunk as SSEMessage)
     }
     const latency = Date.now() - startTime
-    metrics.recordRequest("/v1/responses", "POST", 200, payload.model, latency)
+    metrics.recordRequest({
+      endpoint: "/v1/responses",
+      method: "POST",
+      status: 200,
+      model: payload.model,
+      latencyMs: latency,
+      timestamp: Date.now(),
+    })
   })
 }
 

@@ -41,7 +41,8 @@ export async function apiKeyAuth(
 ): Promise<Response | undefined> {
   // If no API keys are configured, allow all requests
   if (!state.apiKeys || state.apiKeys.length === 0) {
-    return next()
+    await next()
+    return
   }
 
   const providedKey = extractApiKey(c)
@@ -74,5 +75,6 @@ export async function apiKeyAuth(
   }
 
   // Valid key, proceed
-  return next()
+  await next()
+  return
 }

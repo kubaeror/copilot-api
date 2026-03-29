@@ -53,13 +53,14 @@ export async function handleCompletion(c: Context) {
       JSON.stringify(anthropicResponse),
     )
     const latency = Date.now() - startTime
-    metrics.recordRequest(
-      "/v1/messages",
-      "POST",
-      200,
-      anthropicPayload.model,
-      latency,
-    )
+    metrics.recordRequest({
+      endpoint: "/v1/messages",
+      method: "POST",
+      status: 200,
+      model: anthropicPayload.model,
+      latencyMs: latency,
+      timestamp: Date.now(),
+    })
     return c.json(anthropicResponse)
   }
 
@@ -94,13 +95,14 @@ export async function handleCompletion(c: Context) {
       }
     }
     const latency = Date.now() - startTime
-    metrics.recordRequest(
-      "/v1/messages",
-      "POST",
-      200,
-      anthropicPayload.model,
-      latency,
-    )
+    metrics.recordRequest({
+      endpoint: "/v1/messages",
+      method: "POST",
+      status: 200,
+      model: anthropicPayload.model,
+      latencyMs: latency,
+      timestamp: Date.now(),
+    })
   })
 }
 
