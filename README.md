@@ -198,10 +198,25 @@ These endpoints mimic the OpenAI API structure.
 
 These endpoints are designed to be compatible with the Anthropic Messages API.
 
-| Endpoint                         | Method | Description                                                  |
-| -------------------------------- | ------ | ------------------------------------------------------------ |
-| `POST /v1/messages`              | `POST` | Creates a model response for a given conversation.           |
-| `POST /v1/messages/count_tokens` | `POST` | Calculates the number of tokens for a given set of messages. |
+| Endpoint                         | Method   | Description                                                  |
+| -------------------------------- | -------- | ------------------------------------------------------------ |
+| `POST /v1/messages`              | `POST`   | Creates a model response for a given conversation.           |
+| `POST /v1/messages/count_tokens` | `POST`   | Calculates the number of tokens for a given set of messages. |
+
+### Tokenization & Utility Endpoints
+
+Advanced tokenization and text processing endpoints.
+
+| Endpoint                      | Method   | Description                                                       |
+| ----------------------------- | -------- | ----------------------------------------------------------------- |
+| `POST /v1/tokenize`           | `POST`   | Count tokens for text or messages without invoking a model.       |
+| `POST /v1/truncate`           | `POST`   | Truncate text to fit within token limits with various strategies. |
+| `POST /v1/tokenize/batch`     | `POST`   | Batch tokenization for multiple text inputs in parallel.          |
+| `POST /v1/token-budget`       | `POST`   | Check if a payload fits within a token budget.                    |
+| `POST /v1/compare-encodings`  | `POST`   | Compare token counts across different encoding types.             |
+| `GET /metrics/tokens`         | `GET`    | Get token usage statistics and cache performance metrics.         |
+| `GET /metrics/cache`          | `GET`    | Get token cache statistics (hit rate, size, evictions).           |
+| `DELETE /metrics/cache`       | `DELETE` | Clear the token count cache.                                      |
 
 ### Codex CLI Endpoints
 
@@ -380,4 +395,141 @@ This fork incorporates features from multiple community contributors. Thanks to 
 | [@caozhiyuan](https://github.com/caozhiyuan) | Claude thinking/reasoning (PR #167) |
 | [@jkorsvik](https://github.com/jkorsvik) | GitHub Enterprise support (PR #128) |
 | [@luisbrandao](https://github.com/luisbrandao) | Prometheus metrics (PR #132) |
+
+## Advanced Tokenizer Features
+
+The proxy includes a comprehensive tokenization system with caching, performance optimizations, and utility functions.
+
+### Token Caching
+
+Automatically caches token counts to improve performance on repeated requests:
+
+- **LRU Cache**: Least-recently-used eviction when cache is full
+- **TTL Expiration**: Entries expire after 1 hour (configurable)
+- **Hit Rate Tracking**: Monitor cache effectiveness with `/metrics/cache`
+
+```bash
+# Get cache statistics
+curl http://localhost:4141/metrics/cache
+
+# Clear cache
+curl -X DELETE http://localhost:4141/metrics/cache
+```
+
+### Tokenization Endpoints
+
+#### Count Tokens
+
+```bash
+# Count tokens for simple text
+curl -X POST http://localhost:4141/v1/tokenize \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Hello, how are you?",
+    "model": "gpt-4"
+  }'
+
+# Count tokens for messages
+curl -X POST http://localhost:4141/v1/tokenize \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages": [
+      {"role": "user", "content": "Hello!"}
+    ],
+    "model": "gpt-4"
+  }'
+```
+
+#### Truncate Text
+
+Truncate text to fit within token limits using different strategies:
+
+```bash
+curl -X POST http://localhost:4141/v1/truncate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Your long text here...",
+    "maxTokens": 100,
+    "strategy": "end",
+    "model": "gpt-4"
+  }'
+```
+
+Strategies: `"end"` (default), `"start"`, `"middle"`
+
+#### Batch Tokenization
+
+Process multiple texts in parallel:
+
+```bash
+curl -X POST http://localhost:4141/v1/tokenize/batch \
+  -H "Content-Type: application/json" \
+  -d '{
+    "texts": [
+      "First text",
+      "Second text",
+      "Third text"
+    ]
+  }'
+```
+
+#### Token Budget Check
+
+Verify if a payload fits within a token budget:
+
+```bash
+curl -X POST http://localhost:4141/v1/token-budget \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages": [
+      {"role": "user", "content": "Hello!"}
+    ],
+    "maxTokens": 1000,
+    "model": "gpt-4"
+  }'
+```
+
+#### Compare Encodings
+
+Compare token counts across different encoders:
+
+```bash
+curl -X POST http://localhost:4141/v1/compare-encodings \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Your text here",
+    "encodings": ["o200k_base", "cl100k_base", "p50k_base"]
+  }'
+```
+
+### Token Metrics
+
+Monitor token usage and cache performance:
+
+```bash
+# Get comprehensive token metrics
+curl http://localhost:4141/metrics/tokens
+```
+
+Returns:
+- Total token usage statistics
+- Per-model usage breakdown
+- Cache hit rates and performance
+- Recent request history
+
+### Performance Features
+
+- **Parallel Processing**: Messages processed concurrently for faster tokenization
+- **Encoder Pooling**: Reuses loaded encoders to reduce memory overhead
+- **Batch Operations**: Efficient batch tokenization with Promise.all
+- **Fast Estimation**: Character-based heuristics for quick approximate counts
+
+### Utility Functions (Programmatic)
+
+When using as a library, additional utilities are available:
+
+- `TokenBudgetManager`: Track and allocate tokens across contexts
+- `createSlidingWindow`: Maintain conversation history within token limits
+- `splitByTokens`: Split text into chunks with token-aware boundaries
+- `estimateTokens`: Fast approximate token counting
 

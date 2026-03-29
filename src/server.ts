@@ -8,9 +8,11 @@ import { embeddingRoutes } from "./routes/embeddings/route"
 import { eventLoggingRoute } from "./routes/event-logging/route"
 import { messageRoutes } from "./routes/messages/route"
 import { metricsRoute } from "./routes/metrics/route"
+import { tokenMetricsRoute } from "./routes/metrics/token-metrics-route"
 import { modelRoutes } from "./routes/models/route"
 import { responsesRoute } from "./routes/responses/route"
 import { tokenRoute } from "./routes/token/route"
+import { tokenizationRoute } from "./routes/tokenization/route"
 import { usageRoute } from "./routes/usage/route"
 
 export const server = new Hono()
@@ -23,6 +25,9 @@ server.get("/", (c) => c.text("Server running"))
 
 // PR #132: Prometheus metrics endpoint (public, no auth) (@luisbrandao)
 server.route("/metrics", metricsRoute)
+
+// Token metrics endpoints (includes cache management)
+server.route("/metrics", tokenMetricsRoute)
 
 // PR #144: Apply API key auth to all API routes (@ZiuChen)
 server.use("/chat/*", apiKeyAuth)
@@ -41,6 +46,9 @@ server.route("/token", tokenRoute)
 server.route("/v1/chat/completions", completionRoutes)
 server.route("/v1/models", modelRoutes)
 server.route("/v1/embeddings", embeddingRoutes)
+
+// Tokenization utility endpoints
+server.route("/v1", tokenizationRoute)
 
 // Anthropic compatible endpoints
 server.route("/v1/messages", messageRoutes)

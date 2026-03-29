@@ -7,6 +7,9 @@ import type {
 } from "~/services/copilot/create-chat-completions"
 import type { Model } from "~/services/copilot/get-models"
 
+import { generateCacheKey, tokenCountCache } from "./token-cache"
+import { tokenMetrics } from "./token-metrics"
+
 // Encoder type mapping
 const ENCODING_MAP = {
   o200k_base: () => import("gpt-tokenizer/encoding/o200k_base"),
@@ -23,8 +26,214 @@ interface Encoder {
   encode: (text: string) => Array<number>
 }
 
+export type { Encoder }
+
+/**
+ * Custom Encoder Registry
+ */
+class EncoderRegistry {
+  private customEncoders: Map<string, { encoder: Encoder; pattern: RegExp }> =
+    new Map()
+
+  /**
+   * Register a custom encoder for specific model patterns
+   */
+  register(name: string, encoder: Encoder, modelPattern: RegExp): void {
+    this.customEncoders.set(name, { encoder, pattern: modelPattern })
+  }
+
+  /**
+   * Get custom encoder for a model ID
+   */
+  getForModel(modelId: string): Encoder | undefined {
+    for (const { encoder, pattern } of this.customEncoders.values()) {
+      if (pattern.test(modelId)) {
+        return encoder
+      }
+    }
+    return undefined
+  }
+
+  /**
+   * Remove custom encoder
+   */
+  unregister(name: string): boolean {
+    return this.customEncoders.delete(name)
+  }
+
+  /**
+   * Clear all custom encoders
+   */
+  clear(): void {
+    this.customEncoders.clear()
+  }
+}
+
+const encoderRegistry = new EncoderRegistry()
+
+/**
+ * Register custom encoder
+ */
+export const registerCustomEncoder = (
+  name: string,
+  encoder: Encoder,
+  modelPattern: RegExp,
+): void => {
+  encoderRegistry.register(name, encoder, modelPattern)
+}
+
+/**
+ * Model to encoding mapping with patterns
+ */
+const MODEL_ENCODING_MAP: Array<{ pattern: RegExp; encoding: string }> = [
+  { pattern: /^gpt-4o/, encoding: "o200k_base" },
+  { pattern: /^gpt-4/, encoding: "cl100k_base" },
+  { pattern: /^gpt-3\.5/, encoding: "cl100k_base" },
+  { pattern: /^claude/, encoding: "cl100k_base" },
+  { pattern: /^o1/, encoding: "o200k_base" },
+  { pattern: /.*/, encoding: "o200k_base" }, // Default fallback
+]
+
+/**
+ * Detect encoding from model name
+ */
+export const detectEncodingForModel = (modelId: string): string => {
+  for (const { pattern, encoding } of MODEL_ENCODING_MAP) {
+    if (pattern.test(modelId)) {
+      return encoding
+    }
+  }
+  return "o200k_base" // Ultimate fallback
+}
+
 // Cache loaded encoders to avoid repeated imports
 const encodingCache = new Map<string, Encoder>()
+
+/**
+ * Batch encode multiple text strings in parallel
+ */
+export const batchEncode = (
+  texts: Array<string>,
+  encoder: Encoder,
+): Promise<Array<{ text: string; tokens: number; success: boolean }>> => {
+  return Promise.all(
+    texts.map((text) => {
+      try {
+        const tokens = encoder.encode(text).length
+        return Promise.resolve({ text, tokens, success: true })
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : String(error)
+        console.error(`Failed to encode text: ${errorMessage}`)
+        return Promise.resolve({ text, tokens: 0, success: false })
+      }
+    }),
+  )
+}
+
+/**
+ * Encoder pool for reusing encoder instances
+ */
+class EncoderPool {
+  private pool: Map<string, { encoder: Encoder; lastUsed: number }>
+  private readonly cleanupInterval: NodeJS.Timeout
+  private cleanupTimeoutMs = 1000 * 60 * 10 // 10 minutes
+
+  constructor() {
+    this.pool = new Map()
+    // Cleanup unused encoders periodically
+    this.cleanupInterval = setInterval(
+      () => {
+        this.cleanup()
+      },
+      1000 * 60 * 5,
+    ) // Check every 5 minutes
+  }
+
+  async get(encoding: string): Promise<Encoder> {
+    const pooled = this.pool.get(encoding)
+
+    if (pooled) {
+      pooled.lastUsed = Date.now()
+      return pooled.encoder
+    }
+
+    // Load encoder if not in pool
+    const encoder = await getEncodeChatFunction(encoding)
+    this.pool.set(encoding, {
+      encoder,
+      lastUsed: Date.now(),
+    })
+
+    return encoder
+  }
+
+  private cleanup(): void {
+    const now = Date.now()
+    for (const [encoding, pooled] of this.pool.entries()) {
+      if (now - pooled.lastUsed > this.cleanupTimeoutMs) {
+        this.pool.delete(encoding)
+      }
+    }
+  }
+
+  clear(): void {
+    this.pool.clear()
+  }
+
+  destroy(): void {
+    clearInterval(this.cleanupInterval)
+    this.pool.clear()
+  }
+
+  get size(): number {
+    return this.pool.size
+  }
+}
+
+const encoderPool = new EncoderPool()
+
+// Export encoder pool for external use if needed
+export { encoderPool }
+
+/**
+ * Get cache statistics
+ */
+export const getCacheStats = () => tokenCountCache.getStats()
+
+/**
+ * Clear token count cache
+ */
+export const clearTokenCache = () => tokenCountCache.clear()
+
+/**
+ * Get token metrics
+ */
+export const getTokenMetrics = () => tokenMetrics.export()
+
+/**
+ * Compare token counts across different encoders
+ */
+export const compareEncodings = async (
+  text: string,
+  encodings: Array<string>,
+): Promise<Record<string, number>> => {
+  const results: Record<string, number> = {}
+
+  await Promise.all(
+    encodings.map(async (encoding) => {
+      try {
+        const encoder = await getEncodeChatFunction(encoding)
+        results[encoding] = encoder.encode(text).length
+      } catch (error) {
+        console.error(`Failed to encode with ${encoding}:`, error)
+        results[encoding] = -1
+      }
+    }),
+  )
+
+  return results
+}
 
 /**
  * Calculate tokens for tool calls
@@ -117,9 +326,44 @@ const calculateTokens = (
 }
 
 /**
+ * Calculate tokens in parallel for better performance
+ */
+export const calculateTokensParallel = (
+  messages: Array<Message>,
+  encoder: Encoder,
+  constants: ReturnType<typeof getModelConstants>,
+): Promise<number> => {
+  if (messages.length === 0) {
+    return Promise.resolve(0)
+  }
+
+  // Process messages in parallel
+  const tokenCounts = Promise.all(
+    messages.map((message) => {
+      return Promise.resolve(
+        calculateMessageTokens(message, encoder, constants),
+      )
+    }),
+  )
+
+  // Sum all token counts
+  return tokenCounts.then((counts) => {
+    const numTokens = counts.reduce((sum, count) => sum + count, 0)
+    // every reply is primed with <|start|>assistant<|message|>
+    return numTokens + 3
+  })
+}
+
+/**
  * Get the corresponding encoder module based on encoding type
  */
 const getEncodeChatFunction = async (encoding: string): Promise<Encoder> => {
+  // Check for custom encoder first
+  const customEncoder = encoderRegistry.getForModel(encoding)
+  if (customEncoder) {
+    return customEncoder
+  }
+
   if (encodingCache.has(encoding)) {
     const cached = encodingCache.get(encoding)
     if (cached) {
@@ -319,7 +563,19 @@ export const numTokensForTools = (
 export const getTokenCount = async (
   payload: ChatCompletionsPayload,
   model: Model,
+  options: { skipCache?: boolean } = {},
 ): Promise<{ input: number; output: number }> => {
+  // Generate cache key
+  const cacheKey = generateCacheKey({ payload, modelId: model.id })
+
+  // Check cache if not skipping
+  if (!options.skipCache) {
+    const cached = tokenCountCache.get(cacheKey)
+    if (cached) {
+      return cached
+    }
+  }
+
   // Get tokenizer string
   const tokenizer = getTokenizerFromModel(model)
 
@@ -341,8 +597,18 @@ export const getTokenCount = async (
   }
   const outputTokens = calculateTokens(outputMessages, encoder, constants)
 
-  return {
+  const result = {
     input: inputTokens,
     output: outputTokens,
   }
+
+  // Record metrics
+  tokenMetrics.record(inputTokens, outputTokens, model.id)
+
+  // Store in cache
+  if (!options.skipCache) {
+    tokenCountCache.set(cacheKey, result)
+  }
+
+  return result
 }
