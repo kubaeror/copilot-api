@@ -95,7 +95,7 @@ describe("TokenCache", () => {
 
     const stats = cache.getStats()
     expect(stats.hits).toBe(0)
-    expect(stats.misses).toBe(0)
+    expect(stats.misses).toBe(2)
   })
 
   test("should cleanup expired entries", async () => {
